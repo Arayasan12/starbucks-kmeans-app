@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Segmentasi Menu Minuman Starbucks (K-Means Clustering)</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            sbux: {
+              dark: '#006241',
+              teal: '#2e7d6f',
+              light: '#d4e9e2',
+              cream: '#f7f5f2',
+              coffee: '#8b5a2b',
+              roast: '#5c3a1e'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f7f5f2;
+      color: #1f2937;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1ede8; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb { background: #b8c4bf; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #2e7d6f; }
+    .tab-active {
+      background-color: #006241;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 98, 65, 0.25);
+    }
+    .tab-inactive {
+      background-color: #ffffff;
+      color: #374151;
+    }
+    .tab-inactive:hover {
+      background-color: #d4e9e2;
+      color: #006241;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #006241;
+      cursor: pointer;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #006241;
+      cursor: pointer;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+  </style>
+</head>
+<body class="font-sans min-h-screen flex flex-col">
+
+  <!-- Toast / Message Box (Pengganti alert) -->
+  <div id="toast" class="fixed top-5 right-5 z-50 hidden transform transition-all duration-300 max-w-sm">
+    <div id="toastInner" class="bg-sbux-dark text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-sm font-medium">
+      <span id="toastText">Pesan</span>
+      <button onclick="hideToast()" class="ml-auto text-white/80 hover:text-white font-bold">&times;</button>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-sbux-dark text-white shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="flex items-start gap-4">
+          <div class="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0 border border-white/20">
+            <!-- Inline SVG Coffee Cup Icon -->
+            <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 8h1a4 4 0 110 8h-1M3 8h14v9a4 4 0 01-4 4H7a4 4 0 01-4-4V8zm3-4h8m-4 0v2"/>
+            </svg>
+          </div>
+          <div>
+            <span class="inline-block text-xs font-semibold uppercase tracking-wider bg-sbux-coffee/90 text-white px-2.5 py-0.5 rounded-full mb-1.5">
+              Machine Learning • Unsupervised Learning
+            </span>
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
+              Segmentasi Menu Minuman Starbucks
+            </h1>
+            <p class="text-sbux-light text-sm sm:text-base mt-1 max-w-2xl">
+              Pengelompokan varian menu dengan <strong class="text-white">K-Means Clustering</strong> berdasarkan 5 fitur nutrisi: <span class="font-medium text-white">Kalori, Gula, Lemak, Protein,</span> dan <span class="font-medium text-white">Kafein</span>.
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-xs bg-white/10 px-3.5 py-2 rounded-xl border border-white/15 self-start md:self-center">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-300 animate-pulse"></span>
+          <span>100% Client-Side (JS Murni + Chart.js)</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Panel Kontrol: Upload Data & Pengaturan Model -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      
+      <!-- Card Input Data -->
+      <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-stone-200/80 p-5 sm:p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base sm:text-lg font-bold text-stone-800 flex items-center gap-2">
+            <span class="w-7 h-7 rounded-lg bg-sbux-light text-sbux-dark flex items-center justify-center text-sm font-extrabold">1</span>
+            Input Dataset &amp; Preprocessing
+          </h2>
+          <span id="datasetBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-sbux-light text-sbux-dark">
+            Data Demo Dimuat
+          </span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3 mb-4">
+          <label class="flex-1 cursor-pointer bg-sbux-cream hover:bg-sbux-light/60 border-2 border-dashed border-sbux-teal/50 rounded-xl px-4 py-3 flex items-center justify-center gap-2.5 text-sm font-semibold text-sbux-dark transition">
+            <svg class="w-5 h-5 text-sbux-teal shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+            </svg>
+            <span class="truncate">Upload CSV Starbucks</span>
+            <input type="file" id="csvFileInput" accept=".csv" class="hidden" />
+          </label>
+          <button id="btnLoadDemo" class="sm:w-auto bg-sbux-coffee hover:bg-sbux-roast text-white px-5 py-3 rounded-xl text-sm font-semibold shadow-sm transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+            Gunakan Data Demo Starbucks
+          </button>
+        </div>
+
+        <!-- Ringkasan Cleaning -->
+        <div class="grid grid-cols-3 gap-3 bg-sbux-cream rounded-xl p-3.5 border border-stone-200/70">
+          <div class="text-center">
+            <div class="text-[11px] sm:text-xs font-medium text-stone-500">Baris Awal</div>
+            <div id="statRawRows" class="text-lg sm:text-xl font-extrabold text-stone-800 mt-0.5">-</div>
+          </div>
+          <div class="text-center border-x border-stone-300/70">
+            <div class="text-[11px] sm:text-xs font-medium text-stone-500">Dibuang (NaN/"varies")</div>
+            <div id="statDroppedRows" class="text-lg sm:text-xl font-extrabold text-amber-700 mt-0.5">-</div>
+          </div>
+          <div class="text-center">
+            <div class="text-[11px] sm:text-xs font-medium text-stone-500">Data Valid (Siap)</div>
+            <div id="statValidRows" class="text-lg sm:text-xl font-extrabold text-sbux-dark mt-0.5">-</div>
+          </div>
+        </div>
+        <p class="text-xs text-stone-500 mt-2.5">
+          * Otomatis menghapus spasi berlebih nama kolom, mengonversi <code>lemak</code> &amp; <code>kafein</code> ke numerik, membuang baris kosong/<em>"varies"</em>, lalu menstandarisasi data dengan <strong>StandardScaler</strong> (mean = 0, std = 1).
+        </p>
+      </div>
+
+      <!-- Card Pengaturan K -->
+      <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-stone-200/80 p-5 sm:p-6 flex flex-col justify-between">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-stone-800 flex items-center gap-2 mb-4">
+            <span class="w-7 h-7 rounded-lg bg-sbux-light text-sbux-dark flex items-center justify-center text-sm font-extrabold">2</span>
+            Pengaturan Model K-Means
+          </h2>
+
+          <div class="mb-4">
+            <div class="flex items-center justify-between mb-2">
+              <label for="kSlider" class="text-sm font-semibold text-stone-700">Jumlah Cluster (K)</label>
+              <span id="kValueBadge" class="text-lg font-extrabold text-white bg-sbux-dark px-3 py-0.5 rounded-lg">K = 4</span>
+            </div>
+            <input type="range" id="kSlider" min="2" max="8" value="4" step="1" class="w-full h-2.5 bg-sbux-light rounded-lg appearance-none cursor-pointer" />
+            <div class="flex justify-between text-[11px] font-semibold text-stone-400 mt-1.5 px-0.5">
+              <span>2</span><span>3</span><span class="text-sbux-dark font-bold">4*</span><span>5</span><span>6</span><span>7</span><span>8</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <button id="btnRunModel" class="w-full bg-sbux-dark hover:bg-sbux-teal text-white font-bold py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            Jalankan K-Means Clustering
+          </button>
+          <p class="text-[11px] text-stone-500 text-center">
+            Rekomendasi notebook: <strong>K = 4</strong> (kompromi skor evaluasi &amp; interpretasi segmen). Seed konsisten, <code>n_init = 10</code>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Navigasi Tab Hasil Analisis -->
+    <nav class="flex flex-wrap gap-2" aria-label="Tab Analisis">
+      <button data-tab="evaluasi" class="tab-btn tab-active px-4 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer">
+        1. Ringkasan &amp; Evaluasi (K=2..8)
+      </button>
+      <button data-tab="profil" class="tab-btn tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold border border-stone-200 transition cursor-pointer">
+        2. Profil Segmen
+      </button>
+      <button data-tab="pca" class="tab-btn tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold border border-stone-200 transition cursor-pointer">
+        3. Visualisasi PCA 2D
+      </button>
+      <button data-tab="crosstab" class="tab-btn tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold border border-stone-200 transition cursor-pointer">
+        4. Crosstab Kategori Asli
+      </button>
+      <button data-tab="eksplorasi" class="tab-btn tab-inactive px-4 py-2.5 rounded-xl text-sm font-semibold border border-stone-200 transition cursor-pointer">
+        5. Eksplorasi Data Menu
+      </button>
+    </nav>
+
+    <!-- TAB 1: Ringkasan & Evaluasi (K=2..8) -->
+    <section id="tab-evaluasi" class="tab-content space-y-6">
+      <!-- Metrik Model Final -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+          <div class="text-xs font-semibold text-stone-500 uppercase tracking-wider">Data Valid</div>
+          <div id="metricCount" class="text-2xl sm:text-3xl font-extrabold text-sbux-dark mt-1">-</div>
+          <div class="text-xs text-stone-400 mt-1">Varian menu Starbucks</div>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+          <div class="text-xs font-semibold text-stone-500 uppercase tracking-wider">Silhouette Score</div>
+          <div id="metricSilhouette" class="text-2xl sm:text-3xl font-extrabold text-sbux-teal mt-1">-</div>
+          <div class="text-xs text-stone-400 mt-1">Makin besar makin baik (maks 1)</div>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+          <div class="text-xs font-semibold text-stone-500 uppercase tracking-wider">Davies-Bouldin Index</div>
+          <div id="metricDBI" class="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-1">-</div>
+          <div class="text-xs text-stone-400 mt-1">Makin kecil makin baik</div>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+          <div class="text-xs font-semibold text-stone-500 uppercase tracking-wider">Inertia (WCSS)</div>
+          <div id="metricInertia" class="text-2xl sm:text-3xl font-extrabold text-sbux-coffee mt-1">-</div>
+          <div class="text-xs text-stone-400 mt-1">Total jarak kuadrat ke centroid</div>
+        </div>
+      </div>
+
+      <!-- 3 Grafik Evaluasi Berdampingan -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+          <h3 class="font-bold text-stone-800 text-sm mb-1">Elbow Method (Inertia)</h3>
+          <p class="text-xs text-stone-500 mb-3">Cari titik "siku" tempat penurunan mulai melandai.</p>
+          <div class="relative h-60 w-full">
+            <canvas id="chartInertia"></canvas>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+          <h3 class="font-bold text-stone-800 text-sm mb-1">Silhouette Score</h3>
+          <p class="text-xs text-stone-500 mb-3">Makin <strong>besar</strong> makin baik (struktur cluster lebih tegas).</p>
+          <div class="relative h-60 w-full">
+            <canvas id="chartSilhouette"></canvas>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+          <h3 class="font-bold text-stone-800 text-sm mb-1">Davies-Bouldin Index</h3>
+          <p class="text-xs text-stone-500 mb-3">Makin <strong>kecil</strong> makin baik (sebaran rapat &amp; terpisah).</p>
+          <div class="relative h-60 w-full">
+            <canvas id="chartDBI"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabel Evaluasi K=2..8 -->
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-stone-200/80">
+        <h3 class="font-bold text-stone-800 text-base mb-3">Tabel Perbandingan Evaluasi K = 2 sampai 8</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead>
+              <tr class="bg-sbux-cream text-stone-600 text-xs uppercase">
+                <th class="py-3 px-4 rounded-tl-xl font-bold">Jumlah Cluster (K)</th>
+                <th class="py-3 px-4 font-bold text-right">Inertia</th>
+                <th class="py-3 px-4 font-bold text-right">Silhouette Score</th>
+                <th class="py-3 px-4 rounded-tr-xl font-bold text-right">Davies-Bouldin Index</th>
+              </tr>
+            </thead>
+            <tbody id="evalTableBody" class="divide-y divide-stone-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Profil Segmen -->
+    <section id="tab-profil" class="tab-content hidden space-y-6">
+      <div class="bg-sbux-light/60 border border-sbux-teal/30 rounded-2xl p-4 text-sm text-sbux-dark">
+        <strong>Aturan Penamaan Otomatis (K = 4):</strong> Gula tertinggi &rarr; <em>Manis &amp; Kalori Tinggi</em> • Protein tertinggi dari sisanya &rarr; <em>Creamy &amp; Tinggi Protein</em> • Kalori terendah dari sisanya &rarr; <em>Ringan &amp; Berkafein</em> • Sisanya &rarr; <em>Rendah Kafein</em>. Untuk K &ne; 4, segmen diberi nama <em>Cluster 0, Cluster 1, dst.</em>
+      </div>
+
+      <!-- Grid Kartu Profil Segmen -->
+      <div id="segmentCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+      <!-- Tabel Rata-rata Fitur per Segmen -->
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-stone-200/80">
+        <h3 class="font-bold text-stone-800 text-base mb-3">Tabel Profil Rata-Rata Nutrisi per Segmen</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead>
+              <tr class="bg-sbux-cream text-stone-600 text-xs uppercase">
+                <th class="py-3 px-4 rounded-tl-xl font-bold">Segmen</th>
+                <th class="py-3 px-4 font-bold text-right">Jumlah</th>
+                <th class="py-3 px-4 font-bold text-right">Kalori (kkal)</th>
+                <th class="py-3 px-4 font-bold text-right">Gula (g)</th>
+                <th class="py-3 px-4 font-bold text-right">Lemak (g)</th>
+                <th class="py-3 px-4 font-bold text-right">Protein (g)</th>
+                <th class="py-3 px-4 font-bold text-right">Kafein (mg)</th>
+                <th class="py-3 px-4 rounded-tr-xl font-bold text-right">Rata² Silhouette</th>
+              </tr>
+            </thead>
+            <tbody id="profileTableBody" class="divide-y divide-stone-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Visualisasi PCA 2D -->
+    <section id="tab-pca" class="tab-content hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-stone-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+          <div>
+            <h3 class="font-bold text-stone-800 text-base sm:text-lg">Sebaran Segmen Menu Starbucks (PCA 2 Dimensi)</h3>
+            <p class="text-xs text-stone-500 mt-0.5">Reduksi 5 fitur terstandarisasi ke 2 komponen utama (PC1 &amp; PC2) menggunakan matriks kovarians &amp; dekomposisi nilai eigen Jacobi.</p>
+          </div>
+          <div class="bg-sbux-light text-sbux-dark px-3.5 py-2 rounded-xl text-xs font-bold self-start sm:self-center">
+            Varians Dipertahankan (PC1 + PC2): <span id="pcaVarianceTotal">-</span>%
+          </div>
+        </div>
+        <div class="relative h-[420px] sm:h-[480px] w-full">
+          <canvas id="chartPCA"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Crosstab Kategori Asli -->
+    <section id="tab-crosstab" class="tab-content hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-stone-200/80">
+        <h3 class="font-bold text-stone-800 text-base sm:text-lg mb-1">Perbandingan Segmen dengan Kategori Menu Asli</h3>
+        <p class="text-xs text-stone-500 mb-4">
+          Kolom <code>Beverage_category</code> tidak dipakai saat clustering. Tabel silang berikut menunjukkan seberapa selaras segmen hasil K-Means dengan kategori resmi Starbucks.
+        </p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left" id="crosstabTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: Eksplorasi Data Menu -->
+    <section id="tab-eksplorasi" class="tab-content hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-stone-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="font-bold text-stone-800 text-base sm:text-lg">Eksplorasi Data Menu Starbucks</h3>
+            <p class="text-xs text-stone-500">Menampilkan <span id="filteredMenuCount" class="font-bold text-sbux-dark">0</span> varian menu.</p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2.5 w-full sm:w-auto">
+            <input type="text" id="searchInput" placeholder="Cari nama minuman..." class="px-3.5 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-sbux-teal bg-sbux-cream/50 w-full sm:w-60" />
+            <select id="segmentFilter" class="px-3.5 py-2 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-sbux-teal bg-white">
+              <option value="ALL">Semua Segmen</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-[520px] overflow-y-auto rounded-xl border border-stone-200">
+          <table class="w-full text-sm text-left">
+            <thead class="sticky top-0 bg-sbux-dark text-white text-xs uppercase z-10">
+              <tr>
+                <th class="py-3 px-4 font-semibold">Minuman</th>
+                <th class="py-3 px-3 font-semibold">Kategori</th>
+                <th class="py-3 px-3 font-semibold">Ukuran / Susu</th>
+                <th class="py-3 px-3 font-semibold text-right">Kalori</th>
+                <th class="py-3 px-3 font-semibold text-right">Gula (g)</th>
+                <th class="py-3 px-3 font-semibold text-right">Lemak (g)</th>
+                <th class="py-3 px-3 font-semibold text-right">Protein (g)</th>
+                <th class="py-3 px-3 font-semibold text-right">Kafein (mg)</th>
+                <th class="py-3 px-4 font-semibold">Segmen</th>
+              </tr>
+            </thead>
+            <tbody id="menuTableBody" class="divide-y divide-stone-100 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-stone-200 mt-8 py-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-stone-500 gap-2">
+      <span>Aplikasi Web Interaktif • Segmentasi Menu Starbucks (K-Means Clustering)</span>
+      <span>Dibangun dengan HTML, Tailwind CSS, Chart.js &amp; JavaScript Murni</span>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. KONFIGURASI & DATA DEMO REPRESENTATIF STARBUCKS (~50 BARIS + "varies")
+    // =========================================================================
+    const FITUR = ['kalori', 'gula', 'lemak', 'protein', 'kafein'];
+    const CLUSTER_COLORS = [
+      '#006241', // Hijau Starbucks
+      '#8b5a2b', // Cokelat Kopi
+      '#2e7d6f', // Teal
+      '#d97706', // Amber
+      '#2563eb', // Biru
+      '#dc2626', // Merah
+      '#7c3aed', // Ungu
+      '#db2777'  // Pink
+    ];
+
+    // Dataset demo Starbucks (format menyerupai starbucks_drinkMenu_expanded.csv)
+    const DEMO_CSV = `Beverage_category,Beverage,Beverage_prep,Calories,Total Fat (g),Sugars (g),Protein (g),Caffeine (mg)
+Coffee,Brewed Coffee,Short,3,0.1,0,0.3,175
+Coffee,Brewed Coffee,Tall,4,0.1,0,0.5,260
+Coffee,Brewed Coffee,Grande,5,0.1,0,1,330
+Coffee,Brewed Coffee,Venti,5,0.1,0,1,410
+Classic Espresso Drinks,Caffè Latte,Short Nonfat Milk,70,0.1,9,6,75
+Classic Espresso Drinks,Caffè Latte,Tall Nonfat Milk,100,0.2,14,10,75
+Classic Espresso Drinks,Caffè Latte,Grande Nonfat Milk,130,0.3,18,13,150
+Classic Espresso Drinks,Caffè Latte,Venti Nonfat Milk,170,0.4,23,16,150
+Classic Espresso Drinks,Caffè Latte,2% Milk Grande,190,7,17,12,150
+Classic Espresso Drinks,Caffè Latte,2% Milk Venti,240,9,22,16,150
+Classic Espresso Drinks,Caffè Latte,Soymilk Grande,150,5,13,10,150
+Classic Espresso Drinks,Caffè Mocha (Without Whipped Cream),Tall Nonfat Milk,170,2,27,10,95
+Classic Espresso Drinks,Caffè Mocha (Without Whipped Cream),Grande Nonfat Milk,220,2.5,35,13,175
+Classic Espresso Drinks,Caffè Mocha (Without Whipped Cream),2% Milk Grande,290,8,34,13,175
+Classic Espresso Drinks,Caffè Mocha (Without Whipped Cream),2% Milk Venti,360,11,43,17,185
+Classic Espresso Drinks,Vanilla Latte (Or Other Flavoured Latte),Tall Nonfat Milk,150,0.2,27,9,75
+Classic Espresso Drinks,Vanilla Latte (Or Other Flavoured Latte),Grande Nonfat Milk,200,0.3,35,12,150
+Classic Espresso Drinks,Vanilla Latte (Or Other Flavoured Latte),2% Milk Venti,320,9,45,15,150
+Classic Espresso Drinks,Caffè Americano,Short,5,0,0,0.4,75
+Classic Espresso Drinks,Caffè Americano,Tall,10,0,0,1,150
+Classic Espresso Drinks,Caffè Americano,Grande,15,0,0,1,225
+Classic Espresso Drinks,Caffè Americano,Venti,25,0,0,1,300
+Classic Espresso Drinks,Cappuccino,Tall Nonfat Milk,60,0.1,8,6,75
+Classic Espresso Drinks,Cappuccino,Grande Nonfat Milk,80,0.2,10,8,150
+Classic Espresso Drinks,Cappuccino,2% Milk Venti,150,6,12,10,150
+Classic Espresso Drinks,Espresso,Solo,5,0,0,0.4,75
+Classic Espresso Drinks,Espresso,Doppio,10,0,0,1,150
+Signature Espresso Drinks,Caramel Macchiato,Tall Nonfat Milk,140,1,24,7,75
+Signature Espresso Drinks,Caramel Macchiato,Grande Nonfat Milk,190,1,32,10,150
+Signature Espresso Drinks,Caramel Macchiato,2% Milk Venti,300,7,42,13,150
+Signature Espresso Drinks,White Chocolate Mocha (Without Whipped Cream),Tall Nonfat Milk,280,5,44,12,75
+Signature Espresso Drinks,White Chocolate Mocha (Without Whipped Cream),Grande Nonfat Milk,350,6,56,15,150
+Signature Espresso Drinks,White Chocolate Mocha (Without Whipped Cream),2% Milk Venti,510,15,74,19,150
+Signature Espresso Drinks,Hot Chocolate (Without Whipped Cream),2% Milk Grande,320,9,41,14,25
+Signature Espresso Drinks,Hot Chocolate (Without Whipped Cream),2% Milk Venti,400,11,51,17,30
+Tazo® Tea Drinks,Tazo® Tea,Tall,0,0,0,0,varies
+Tazo® Tea Drinks,Tazo® Tea,Grande,0,0,0,0,Varies
+Tazo® Tea Drinks,Tazo® Chai Tea Latte,Tall Nonfat Milk,160,0.1,32,6,70
+Tazo® Tea Drinks,Tazo® Chai Tea Latte,Grande Nonfat Milk,210,0.2,42,8,95
+Tazo® Tea Drinks,Tazo® Chai Tea Latte,2% Milk Venti,310,4,53,10,120
+Tazo® Tea Drinks,Tazo® Green Tea Latte,Tall Nonfat Milk,170,0.2,31,9,55
+Tazo® Tea Drinks,Tazo® Green Tea Latte,2% Milk Grande,290,5,45,12,80
+Tazo® Tea Drinks,Tazo® Full-Leaf Red Tea Latte,Grande Nonfat Milk,150,0.2,31,7,0
+Shaken Iced Beverages,Iced Brewed Coffee (With Classic Syrup),Grande,90,0.1,21,0.4,165
+Shaken Iced Beverages,Iced Brewed Coffee (With Classic Syrup),Venti,130,0.1,31,0.5,235
+Shaken Iced Beverages,Shaken Iced Tazo® Tea (With Classic Syrup),Grande,80,0,19,0,varies
+Smoothies,Banana Chocolate Smoothie,Grande Nonfat Milk,280,2.5,34,20,15
+Smoothies,Orange Mango Banana Smoothie,Grande Nonfat Milk,260,1,37,16,0
+Smoothies,Strawberry Banana Smoothie,Grande Nonfat Milk,290,1,41,16,0
+Frappuccino® Blended Coffee,Coffee,Grande Nonfat Milk,220,0.1,49,3,95
+Frappuccino® Blended Coffee,Coffee,Whole Milk Venti,350,4.5,69,5,130
+Frappuccino® Blended Coffee,Mocha (Without Whipped Cream),Grande Nonfat Milk,260,1,57,4,110
+Frappuccino® Blended Coffee,Mocha (Without Whipped Cream),Whole Milk Venti,390,6,76,6,140
+Frappuccino® Blended Coffee,Caramel (Without Whipped Cream),Grande Nonfat Milk,280,0.1,59,3,100
+Frappuccino® Blended Coffee,Caramel (Without Whipped Cream),Whole Milk Venti,410,4.5,77,5,130
+Frappuccino® Blended Coffee,Java Chip (Without Whipped Cream),Whole Milk Grande,340,7,62,5,110
+Frappuccino® Blended Coffee,Java Chip (Without Whipped Cream),Whole Milk Venti,460,10,84,7,145
+Frappuccino® Blended Crème,Strawberries & Crème (Without Whipped Cream),Whole Milk Grande,290,5,53,5,0
+Frappuccino® Blended Crème,Vanilla Bean (Without Whipped Cream),Whole Milk Grande,320,6,59,5,0
+Frappuccino® Blended Crème,Vanilla Bean (Without Whipped Cream),Whole Milk Venti,430,8,79,7,0`;
+
+    // State Aplikasi
+    let state = {
+      rawRows: 0,
+      validData: [],
+      scaledX: [],
+      evalResults: [], // K=2..8
+      currentK: 4,
+      finalLabels: [],
+      finalSilSamples: [],
+      finalInertia: 0,
+      finalSilhouette: 0,
+      finalDBI: 0,
+      segmentNames: {},
+      pcaCoords: [],
+      pcaVarRatio: [0, 0],
+      charts: { inertia: null, sil: null, dbi: null, pca: null }
+    };
+
+    // =========================================================================
+    // 2. UTILITAS UI & TOAST
+    // =========================================================================
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const inner = document.getElementById('toastInner');
+      const text = document.getElementById('toastText');
+      text.textContent = msg;
+      inner.className = isError
+        ? 'bg-rose-700 text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-sm font-medium'
+        : 'bg-sbux-dark text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-sm font-medium';
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(hideToast, 4000);
+    }
+    function hideToast() {
+      document.getElementById('toast').classList.add('hidden');
+    }
+
+    // Seeded PRNG (Mulberry32) agar hasil K-Means konsisten seperti random_state=42
+    function mulberry32(a) {
+      return function() {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // =========================================================================
+    // 3. PARSING CSV & PREPROCESSING
+    // =========================================================================
+    function parseCSV(text) {
+      const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(l => l.trim().length > 0);
+      if (lines.length < 2) return [];
+
+      const splitLine = (line) => {
+        const result = [];
+        let cur = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === ',' && !inQuotes) {
+            result.push(cur);
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        result.push(cur);
+        return result;
+      };
+
+      const headers = splitLine(lines[0]).map(h => h.trim());
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const vals = splitLine(lines[i]);
+        if (vals.length < headers.length) continue;
+        const obj = {};
+        headers.forEach((h, idx) => {
+          obj[h] = vals[idx] !== undefined ? vals[idx].trim() : '';
+        });
+        rows.push(obj);
+      }
+      return rows;
+    }
+
+    function preprocessData(rawObjects) {
+      const rawCount = rawObjects.length;
+      const valid = [];
+      const toNum = (v) => {
+        if (v === undefined || v === null) return NaN;
+        const s = String(v).trim();
+        if (s === '' || s.toLowerCase() === 'varies') return NaN;
+        const n = Number(s);
+        return Number.isFinite(n) ? n : NaN;
+      };
+
+      for (const row of rawObjects) {
+        const kalori = toNum(row['Calories']);
+        const gula = toNum(row['Sugars (g)']);
+        const lemak = toNum(row['Total Fat (g)']);
+        const protein = toNum(row['Protein (g)']);
+        const kafein = toNum(row['Caffeine (mg)']);
+
+        if ([kalori, gula, lemak, protein, kafein].every(v => !isNaN(v))) {
+          valid.push({
+            Beverage_category: (row['Beverage_category'] || 'Lainnya').trim(),
+            Beverage: (row['Beverage'] || 'Minuman').trim(),
+            Beverage_prep: (row['Beverage_prep'] || '-').trim(),
+            kalori, gula, lemak, protein, kafein
+          });
+        }
+      }
+
+      return { rawCount, valid };
+    }
+
+    // StandardScaler (mean = 0, std = 1)
+    function standardScale(data) {
+      const n = data.length;
+      const d = FITUR.length;
+      const means = new Array(d).fill(0);
+      const stds = new Array(d).fill(0);
+
+      for (let j = 0; j < d; j++) {
+        const key = FITUR[j];
+        let sum = 0;
+        for (let i = 0; i < n; i++) sum += data[i][key];
+        means[j] = sum / n;
+      }
+      for (let j = 0; j < d; j++) {
+        const key = FITUR[j];
+        let sumSq = 0;
+        for (let i = 0; i < n; i++) {
+          const diff = data[i][key] - means[j];
+          sumSq += diff * diff;
+        }
+        stds[j] = Math.sqrt(sumSq / n) || 1;
+      }
+      return data.map(row => FITUR.map((key, j) => (row[key] - means[j]) / stds[j]));
+    }
+
+    // =========================================================================
+    // 4. ALGORITMA K-MEANS, SILHOUETTE, DAVIES-BOULDIN, & PCA (JACOBI)
+    // =========================================================================
+    function sqDist(a, b) {
+      let s = 0;
+      for (let i = 0; i < a.length; i++) {
+        const diff = a[i] - b[i];
+        s += diff * diff;
+      }
+      return s;
+    }
+
+    function euclidDist(a, b) {
+      return Math.sqrt(sqDist(a, b));
+    }
+
+    function runKMeansSingle(X, k, rand) {
+      const n = X.length;
+      const d = X[0].length;
+      // K-Means++ initialization untuk konvergensi stabil
+      const centroids = [];
+      const firstIdx = Math.floor(rand() * n);
+      centroids.push(X[firstIdx].slice());
+
+      for (let c = 1; c < k; c++) {
+        const dists = new Array(n);
+        let sumDist = 0;
+        for (let i = 0; i < n; i++) {
+          let minD = Infinity;
+          for (let j = 0; j < centroids.length; j++) {
+            const dd = sqDist(X[i], centroids[j]);
+            if (dd < minD) minD = dd;
+          }
+          dists[i] = minD;
+          sumDist += minD;
+        }
+        let r = rand() * sumDist;
+        let chosen = 0;
+        for (let i = 0; i < n; i++) {
+          r -= dists[i];
+          if (r <= 0) { chosen = i; break; }
+        }
+        centroids.push(X[chosen].slice());
+      }
+
+      let labels = new Array(n).fill(0);
+      const maxIter = 100;
+
+      for (let iter = 0; iter < maxIter; iter++) {
+        let changed = false;
+        for (let i = 0; i < n; i++) {
+          let bestC = 0;
+          let bestD = Infinity;
+          for (let c = 0; c < k; c++) {
+            const dd = sqDist(X[i], centroids[c]);
+            if (dd < bestD) { bestD = dd; bestC = c; }
+          }
+          if (labels[i] !== bestC) {
+            labels[i] = bestC;
+            changed = true;
+          }
+        }
+        if (!changed && iter > 0) break;
+
+        const sums = Array.from({ length: k }, () => new Array(d).fill(0));
+        const counts = new Array(k).fill(0);
+        for (let i = 0; i < n; i++) {
+          const c = labels[i];
+          counts[c]++;
+          for (let j = 0; j < d; j++) sums[c][j] += X[i][j];
+        }
+        for (let c = 0; c < k; c++) {
+          if (counts[c] > 0) {
+            for (let j = 0; j < d; j++) centroids[c][j] = sums[c][j] / counts[c];
+          } else {
+            centroids[c] = X[Math.floor(rand() * n)].slice();
+          }
+        }
+      }
+
+      let inertia = 0;
+      for (let i = 0; i < n; i++) {
+        inertia += sqDist(X[i], centroids[labels[i]]);
+      }
+      return { labels, centroids, inertia };
+    }
+
+    function runKMeans(X, k, nInit = 10, seed = 42) {
+      const rand = mulberry32(seed + k * 997);
+      let best = null;
+      for (let t = 0; t < nInit; t++) {
+        const res = runKMeansSingle(X, k, rand);
+        if (!best || res.inertia < best.inertia) best = res;
+      }
+      return best;
+    }
+
+    function computeSilhouette(X, labels, k) {
+      const n = X.length;
+      const samples = new Array(n).fill(0);
+      const clusters = Array.from({ length: k }, () => []);
+      for (let i = 0; i < n; i++) clusters[labels[i]].push(i);
+
+      for (let i = 0; i < n; i++) {
+        const ci = labels[i];
+        const same = clusters[ci];
+        if (same.length <= 1) {
+          samples[i] = 0;
+          continue;
+        }
+        let a = 0;
+        for (const idx of same) {
+          if (idx !== i) a += euclidDist(X[i], X[idx]);
+        }
+        a /= (same.length - 1);
+
+        let b = Infinity;
+        for (let c = 0; c < k; c++) {
+          if (c === ci || clusters[c].length === 0) continue;
+          let sum = 0;
+          for (const idx of clusters[c]) sum += euclidDist(X[i], X[idx]);
+          const avg = sum / clusters[c].length;
+          if (avg < b) b = avg;
+        }
+        samples[i] = (b === Infinity) ? 0 : (b - a) / Math.max(a, b);
+      }
+      const mean = samples.reduce((s, v) => s + v, 0) / n;
+      return { mean, samples };
+    }
+
+    function computeDaviesBouldin(X, labels, centroids, k) {
+      const n = X.length;
+      const s = new Array(k).fill(0);
+      const counts = new Array(k).fill(0);
+      for (let i = 0; i < n; i++) {
+        const c = labels[i];
+        s[c] += euclidDist(X[i], centroids[c]);
+        counts[c]++;
+      }
+      for (let c = 0; c < k; c++) {
+        s[c] = counts[c] > 0 ? s[c] / counts[c] : 0;
+      }
+
+      let dbSum = 0;
+      let validK = 0;
+      for (let i = 0; i < k; i++) {
+        if (counts[i] === 0) continue;
+        let maxR = -Infinity;
+        for (let j = 0; j < k; j++) {
+          if (i === j || counts[j] === 0) continue;
+          const m = euclidDist(centroids[i], centroids[j]);
+          if (m > 0) {
+            const r = (s[i] + s[j]) / m;
+            if (r > maxR) maxR = r;
+          }
+        }
+        if (maxR > -Infinity) {
+          dbSum += maxR;
+          validK++;
+        }
+      }
+      return validK > 0 ? dbSum / validK : 0;
+    }
+
+    // PCA 2D murni menggunakan matriks kovarians & Jacobi eigenvalue algorithm
+    function computePCA2D(X) {
+      const n = X.length;
+      const d = X[0].length;
+      // Covariance matrix (data sudah terstandarisasi mean = 0)
+      const cov = Array.from({ length: d }, () => new Array(d).fill(0));
+      for (let i = 0; i < d; i++) {
+        for (let j = i; j < d; j++) {
+          let sum = 0;
+          for (let r = 0; r < n; r++) sum += X[r][i] * X[r][j];
+          const val = sum / (n - 1 || 1);
+          cov[i][j] = val;
+          cov[j][i] = val;
+        }
+      }
+
+      // Jacobi rotation
+      const A = cov.map(row => row.slice());
+      const V = Array.from({ length: d }, (_, i) =>
+        Array.from({ length: d }, (_, j) => (i === j ? 1 : 0))
+      );
+
+      for (let iter = 0; iter < 50; iter++) {
+        let p = 0, q = 1, maxOff = 0;
+        for (let i = 0; i < d; i++) {
+          for (let j = i + 1; j < d; j++) {
+            const absVal = Math.abs(A[i][j]);
+            if (absVal > maxOff) { maxOff = absVal; p = i; q = j; }
+          }
+        }
+        if (maxOff < 1e-10) break;
+
+        const diff = A[q][q] - A[p][p];
+        let t;
+        if (Math.abs(diff) < 1e-12) {
+          t = 1;
+        } else {
+          const phi = diff / (2 * A[p][q]);
+          t = 1 / (Math.abs(phi) + Math.sqrt(phi * phi + 1));
+          if (phi < 0) t = -t;
+        }
+        const c = 1 / Math.sqrt(1 + t * t);
+        const s = t * c;
+
+        const app = A[p][p], aqq = A[q][q], apq = A[p][q];
+        A[p][p] = c * c * app - 2 * s * c * apq + s * s * aqq;
+        A[q][q] = s * s * app + 2 * s * c * apq + c * c * aqq;
+        A[p][q] = 0;
+        A[q][p] = 0;
+
+        for (let i = 0; i < d; i++) {
+          if (i !== p && i !== q) {
+            const aip = A[i][p], aiq = A[i][q];
+            A[i][p] = c * aip - s * aiq;
+            A[p][i] = A[i][p];
+            A[i][q] = s * aip + c * aiq;
+            A[q][i] = A[i][q];
+          }
+        }
+        for (let i = 0; i < d; i++) {
+          const vip = V[i][p], viq = V[i][q];
+          V[i][p] = c * vip - s * viq;
+          V[i][q] = s * vip + c * viq;
+        }
+      }
+
+      const eigenPairs = Array.from({ length: d }, (_, i) => ({
+        val: Math.max(0, A[i][i]),
+        vec: V.map(row => row[i])
+      })).sort((a, b) => b.val - a.val);
+
+      const totalVar = eigenPairs.reduce((s, e) => s + e.val, 0) || 1;
+      const pc1 = eigenPairs[0].vec;
+      const pc2 = eigenPairs[1].vec;
+
+      const coords = X.map(row => [
+        row.reduce((s, v, j) => s + v * pc1[j], 0),
+        row.reduce((s, v, j) => s + v * pc2[j], 0)
+      ]);
+
+      return {
+        coords,
+        varRatio: [eigenPairs[0].val / totalVar, eigenPairs[1].val / totalVar]
+      };
+    }
+
+    // Penamaan Segmen Otomatis Sesuai Notebook
+    function assignSegmentNames(data, labels, k) {
+      const profiles = {};
+      for (let c = 0; c < k; c++) {
+        profiles[c] = { count: 0, kalori: 0, gula: 0, lemak: 0, protein: 0, kafein: 0 };
+      }
+      data.forEach((row, i) => {
+        const c = labels[i];
+        profiles[c].count++;
+        FITUR.forEach(f => profiles[c][f] += row[f]);
+      });
+      for (let c = 0; c < k; c++) {
+        if (profiles[c].count > 0) {
+          FITUR.forEach(f => profiles[c][f] /= profiles[c].count);
+        }
+      }
+
+      const names = {};
+      if (k === 4) {
+        let remaining = [0, 1, 2, 3];
+        // 1. Gula tertinggi -> Manis & Kalori Tinggi
+        let idx = remaining.reduce((best, c) => profiles[c].gula > profiles[best].gula ? c : best, remaining[0]);
+        names[idx] = 'Manis & Kalori Tinggi';
+        remaining = remaining.filter(c => c !== idx);
+
+        // 2. Protein tertinggi dari sisanya -> Creamy & Tinggi Protein
+        idx = remaining.reduce((best, c) => profiles[c].protein > profiles[best].protein ? c : best, remaining[0]);
+        names[idx] = 'Creamy & Tinggi Protein';
+        remaining = remaining.filter(c => c !== idx);
+
+        // 3. Kalori terendah dari sisanya -> Ringan & Berkafein
+        idx = remaining.reduce((best, c) => profiles[c].kalori < profiles[best].kalori ? c : best, remaining[0]);
+        names[idx] = 'Ringan & Berkafein';
+        remaining = remaining.filter(c => c !== idx);
+
+        // 4. Sisanya -> Rendah Kafein
+        names[remaining[0]] = 'Rendah Kafein';
+      } else {
+        for (let c = 0; c < k; c++) names[c] = `Cluster ${c}`;
+      }
+      return names;
+    }
+
+    // =========================================================================
+    // 5. PIPELINE UTAMA & RENDERING
+    // =========================================================================
+    function loadAndProcessCSV(csvText, sourceLabel) {
+      try {
+        const rawObjects = parseCSV(csvText);
+        if (rawObjects.length === 0) {
+          showToast('File CSV kosong atau format tidak valid.', true);
+          return;
+        }
+        const { rawCount, valid } = preprocessData(rawObjects);
+        if (valid.length < 10) {
+          showToast('Data valid terlalu sedikit (minimal 10 baris dengan kolom lengkap).', true);
+          return;
+        }
+
+        state.rawRows = rawCount;
+        state.validData = valid;
+        state.scaledX = standardScale(valid);
+
+        // Update UI preprocessing
+        document.getElementById('datasetBadge').textContent = sourceLabel;
+        document.getElementById('statRawRows').textContent = rawCount;
+        document.getElementById('statDroppedRows').textContent = rawCount - valid.length;
+        document.getElementById('statValidRows').textContent = valid.length;
+
+        // Evaluasi K = 2..8
+        state.evalResults = [];
+        const maxK = Math.min(8, valid.length - 1);
+        for (let k = 2; k <= maxK; k++) {
+          const km = runKMeans(state.scaledX, k, 10, 42);
+          const sil = computeSilhouette(state.scaledX, km.labels, k);
+          const dbi = computeDaviesBouldin(state.scaledX, km.labels, km.centroids, k);
+          state.evalResults.push({
+            k,
+            inertia: km.inertia,
+            silhouette: sil.mean,
+            silSamples: sil.samples,
+            dbi,
+            labels: km.labels
+          });
+        }
+
+        // Hitung PCA 2D sekali per dataset
+        const pca = computePCA2D(state.scaledX);
+        state.pcaCoords = pca.coords;
+        state.pcaVarRatio = pca.varRatio;
+
+        applySelectedK(state.currentK);
+        showToast(`Berhasil memproses ${valid.length} varian menu (${rawCount - valid.length} baris dibuang).`);
+      } catch (err) {
+        console.error(err);
+        showToast('Terjadi kesalahan saat memproses CSV: ' + err.message, true);
+      }
+    }
+
+    function applySelectedK(k) {
+      state.currentK = k;
+      document.getElementById('kSlider').value = k;
+      document.getElementById('kValueBadge').textContent = `K = ${k}`;
+
+      const found = state.evalResults.find(r => r.k === k) || state.evalResults[0];
+      if (!found) return;
+
+      state.finalLabels = found.labels;
+      state.finalInertia = found.inertia;
+      state.finalSilhouette = found.silhouette;
+      state.finalSilSamples = found.silSamples;
+      state.finalDBI = found.dbi;
+      state.segmentNames = assignSegmentNames(state.validData, state.finalLabels, found.k);
+
+      renderEvaluationTab();
+      renderProfileTab();
+      renderPCATab();
+      renderCrosstabTab();
+      renderExplorationTab();
+    }
+
+    function renderEvaluationTab() {
+      document.getElementById('metricCount').textContent = state.validData.length;
+      document.getElementById('metricSilhouette').textContent = state.finalSilhouette.toFixed(3);
+      document.getElementById('metricDBI').textContent = state.finalDBI.toFixed(3);
+      document.getElementById('metricInertia').textContent = state.finalInertia.toFixed(1);
+
+      const ks = state.evalResults.map(r => r.k);
+      const inertias = state.evalResults.map(r => +r.inertia.toFixed(1));
+      const sils = state.evalResults.map(r => +r.silhouette.toFixed(3));
+      const dbis = state.evalResults.map(r => +r.dbi.toFixed(3));
+
+      const makeLineChart = (key, canvasId, label, data, color) => {
+        if (state.charts[key]) state.charts[key].destroy();
+        const ctx = document.getElementById(canvasId).getContext('2d');
+        state.charts[key] = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: ks.map(k => `K=${k}`),
+            datasets: [{
+              label,
+              data,
+              borderColor: color,
+              backgroundColor: color + '22',
+              borderWidth: 2.5,
+              tension: 0.25,
+              fill: true,
+              pointRadius: ks.map(k => k === state.currentK ? 7 : 4),
+              pointBackgroundColor: ks.map(k => k === state.currentK ? '#006241' : color),
+              pointBorderColor: '#fff',
+              pointBorderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { grid: { color: '#e5e7eb88' } },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+      };
+
+      makeLineChart('inertia', 'chartInertia', 'Inertia', inertias, '#8b5a2b');
+      makeLineChart('sil', 'chartSilhouette', 'Silhouette', sils, '#2e7d6f');
+      makeLineChart('dbi', 'chartDBI', 'Davies-Bouldin', dbis, '#b91c1c');
+
+      // Tabel Evaluasi
+      const tbody = document.getElementById('evalTableBody');
+      tbody.innerHTML = state.evalResults.map(r => {
+        const isCurrent = r.k === state.currentK;
+        return `
+          <tr class="${isCurrent ? 'bg-sbux-light/70 font-bold text-sbux-dark' : 'hover:bg-stone-50'}">
+            <td class="py-2.5 px-4">K = ${r.k} ${isCurrent ? '<span class="ml-2 text-[10px] bg-sbux-dark text-white px-2 py-0.5 rounded-full">Dipilih</span>' : ''}</td>
+            <td class="py-2.5 px-4 text-right">${r.inertia.toFixed(1)}</td>
+            <td class="py-2.5 px-4 text-right">${r.silhouette.toFixed(3)}</td>
+            <td class="py-2.5 px-4 text-right">${r.dbi.toFixed(3)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderProfileTab() {
+      const k = state.currentK;
+      const stats = {};
+      for (let c = 0; c < k; c++) {
+        stats[c] = { count: 0, kalori: 0, gula: 0, lemak: 0, protein: 0, kafein: 0, sil: 0 };
+      }
+      state.validData.forEach((row, i) => {
+        const c = state.finalLabels[i];
+        stats[c].count++;
+        FITUR.forEach(f => stats[c][f] += row[f]);
+        stats[c].sil += state.finalSilSamples[i];
+      });
+
+      const cardsGrid = document.getElementById('segmentCardsGrid');
+      const tbody = document.getElementById('profileTableBody');
+      cardsGrid.innerHTML = '';
+      tbody.innerHTML = '';
+
+      for (let c = 0; c < k; c++) {
+        const s = stats[c];
+        if (s.count === 0) continue;
+        const avg = {
+          kalori: (s.kalori / s.count).toFixed(1),
+          gula: (s.gula / s.count).toFixed(1),
+          lemak: (s.lemak / s.count).toFixed(1),
+          protein: (s.protein / s.count).toFixed(1),
+          kafein: (s.kafein / s.count).toFixed(1),
+          sil: (s.sil / s.count).toFixed(3)
+        };
+        const name = state.segmentNames[c];
+        const color = CLUSTER_COLORS[c % CLUSTER_COLORS.length];
+
+        cardsGrid.innerHTML += `
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80 flex flex-col justify-between" style="border-top: 5px solid ${color}">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-3">
+                <h4 class="font-bold text-stone-800 text-sm leading-snug">${name}</h4>
+                <span class="shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full text-white" style="background-color:${color}">${s.count} menu</span>
+              </div>
+              <div class="space-y-1.5 text-xs text-stone-600">
+                <div class="flex justify-between"><span>Kalori</span><strong class="text-stone-800">${avg.kalori} kkal</strong></div>
+                <div class="flex justify-between"><span>Gula</span><strong class="text-stone-800">${avg.gula} g</strong></div>
+                <div class="flex justify-between"><span>Lemak</span><strong class="text-stone-800">${avg.lemak} g</strong></div>
+                <div class="flex justify-between"><span>Protein</span><strong class="text-stone-800">${avg.protein} g</strong></div>
+                <div class="flex justify-between"><span>Kafein</span><strong class="text-stone-800">${avg.kafein} mg</strong></div>
+              </div>
+            </div>
+            <div class="mt-4 pt-2.5 border-t border-stone-100 flex justify-between items-center text-xs">
+              <span class="text-stone-500">Silhouette rata²</span>
+              <span class="font-extrabold" style="color:${color}">${avg.sil}</span>
+            </div>
+          </div>
+        `;
+
+        tbody.innerHTML += `
+          <tr class="hover:bg-stone-50">
+            <td class="py-3 px-4 font-semibold text-stone-800 flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full shrink-0" style="background-color:${color}"></span>
+              ${name}
+            </td>
+            <td class="py-3 px-4 text-right font-semibold">${s.count}</td>
+            <td class="py-3 px-4 text-right">${avg.kalori}</td>
+            <td class="py-3 px-4 text-right">${avg.gula}</td>
+            <td class="py-3 px-4 text-right">${avg.lemak}</td>
+            <td class="py-3 px-4 text-right">${avg.protein}</td>
+            <td class="py-3 px-4 text-right">${avg.kafein}</td>
+            <td class="py-3 px-4 text-right font-bold" style="color:${color}">${avg.sil}</td>
+          </tr>
+        `;
+      }
+    }
+
+    function renderPCATab() {
+      const totalVar = ((state.pcaVarRatio[0] + state.pcaVarRatio[1]) * 100).toFixed(1);
+      document.getElementById('pcaVarianceTotal').textContent = totalVar;
+
+      const datasets = [];
+      for (let c = 0; c < state.currentK; c++) {
+        const pts = [];
+        state.validData.forEach((row, i) => {
+          if (state.finalLabels[i] === c) {
+            pts.push({
+              x: +state.pcaCoords[i][0].toFixed(3),
+              y: +state.pcaCoords[i][1].toFixed(3),
+              meta: row,
+              segmen: state.segmentNames[c]
+            });
+          }
+        });
+        const color = CLUSTER_COLORS[c % CLUSTER_COLORS.length];
+        datasets.push({
+          label: `${state.segmentNames[c]} (${pts.length})`,
+          data: pts,
+          backgroundColor: color + 'cc',
+          borderColor: '#ffffff',
+          borderWidth: 1,
+          pointRadius: 6,
+          pointHoverRadius: 9
+        });
+      }
+
+      if (state.charts.pca) state.charts.pca.destroy();
+      const ctx = document.getElementById('chartPCA').getContext('2d');
+      state.charts.pca = new Chart(ctx, {
+        type: 'scatter',
+        data: { datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 10 } },
+            tooltip: {
+              backgroundColor: '#1f2937ee',
+              padding: 12,
+              callbacks: {
+                title: (items) => {
+                  const m = items[0].raw.meta;
+                  return `${m.Beverage} (${m.Beverage_prep})`;
+                },
+                label: (item) => {
+                  const m = item.raw.meta;
+                  return [
+                    `Segmen: ${item.raw.segmen}`,
+                    `Kalori: ${m.kalori} kkal | Gula: ${m.gula} g`,
+                    `Lemak: ${m.lemak} g | Protein: ${m.protein} g | Kafein: ${m.kafein} mg`
+                  ];
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              title: { display: true, text: `PC1 (${(state.pcaVarRatio[0]*100).toFixed(1)}% varians)`, font: { weight: 'bold' } },
+              grid: { color: '#e5e7eb88' }
+            },
+            y: {
+              title: { display: true, text: `PC2 (${(state.pcaVarRatio[1]*100).toFixed(1)}% varians)`, font: { weight: 'bold' } },
+              grid: { color: '#e5e7eb88' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderCrosstabTab() {
+      const categories = [...new Set(state.validData.map(r => r.Beverage_category))].sort();
+      const segments = [];
+      for (let c = 0; c < state.currentK; c++) segments.push(state.segmentNames[c]);
+
+      const matrix = {};
+      segments.forEach(s => {
+        matrix[s] = {};
+        categories.forEach(cat => matrix[s][cat] = 0);
+      });
+      state.validData.forEach((row, i) => {
+        const s = state.segmentNames[state.finalLabels[i]];
+        matrix[s][row.Beverage_category]++;
+      });
+
+      const table = document.getElementById('crosstabTable');
+      let html = `<thead><tr class="bg-sbux-cream text-stone-600 text-xs uppercase">
+        <th class="py-3 px-4 rounded-tl-xl font-bold">Segmen \\ Kategori</th>
+        ${categories.map(cat => `<th class="py-3 px-3 font-bold text-center">${cat}</th>`).join('')}
+        <th class="py-3 px-3 rounded-tr-xl font-bold text-right">Total</th>
+      </tr></thead><tbody class="divide-y divide-stone-100">`;
+
+      segments.forEach((seg, idx) => {
+        const rowTotal = categories.reduce((s, cat) => s + matrix[seg][cat], 0);
+        html += `<tr class="hover:bg-stone-50">
+          <td class="py-3 px-4 font-semibold text-stone-800 whitespace-nowrap">
+            <span class="inline-block w-2.5 h-2.5 rounded-full mr-2" style="background-color:${CLUSTER_COLORS[idx % CLUSTER_COLORS.length]}"></span>${seg}
+          </td>
+          ${categories.map(cat => {
+            const val = matrix[seg][cat];
+            const cls = val > 0 ? 'bg-sbux-light/60 text-sbux-dark font-bold' : 'text-stone-300';
+            return `<td class="py-3 px-3 text-center ${cls}">${val}</td>`;
+          }).join('')}
+          <td class="py-3 px-3 text-right font-extrabold text-stone-800">${rowTotal}</td>
+        </tr>`;
+      });
+      html += '</tbody>';
+      table.innerHTML = html;
+    }
+
+    function renderExplorationTab() {
+      // Isi ulang dropdown filter segmen
+      const sel = document.getElementById('segmentFilter');
+      const prevVal = sel.value;
+      sel.innerHTML = '<option value="ALL">Semua Segmen</option>';
+      for (let c = 0; c < state.currentK; c++) {
+        const opt = document.createElement('option');
+        opt.value = String(c);
+        opt.textContent = state.segmentNames[c];
+        sel.appendChild(opt);
+      }
+      if ([...sel.options].some(o => o.value === prevVal)) sel.value = prevVal;
+      updateMenuTable();
+    }
+
+    function updateMenuTable() {
+      const q = document.getElementById('searchInput').value.toLowerCase().trim();
+      const segFilter = document.getElementById('segmentFilter').value;
+
+      const filtered = [];
+      state.validData.forEach((row, i) => {
+        const c = state.finalLabels[i];
+        if (segFilter !== 'ALL' && String(c) !== segFilter) return;
+        if (q && !row.Beverage.toLowerCase().includes(q) && !row.Beverage_category.toLowerCase().includes(q)) return;
+        filtered.push({ row, c, name: state.segmentNames[c] });
+      });
+
+      document.getElementById('filteredMenuCount').textContent = filtered.length;
+      const tbody = document.getElementById('menuTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-stone-400">Tidak ada minuman yang cocok dengan pencarian.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(({ row, c, name }) => {
+        const color = CLUSTER_COLORS[c % CLUSTER_COLORS.length];
+        return `
+          <tr class="hover:bg-sbux-cream/60 text-xs sm:text-sm">
+            <td class="py-2.5 px-4 font-semibold text-stone-800">${row.Beverage}</td>
+            <td class="py-2.5 px-3 text-stone-500">${row.Beverage_category}</td>
+            <td class="py-2.5 px-3 text-stone-600">${row.Beverage_prep}</td>
+            <td class="py-2.5 px-3 text-right">${row.kalori}</td>
+            <td class="py-2.5 px-3 text-right">${row.gula}</td>
+            <td class="py-2.5 px-3 text-right">${row.lemak}</td>
+            <td class="py-2.5 px-3 text-right">${row.protein}</td>
+            <td class="py-2.5 px-3 text-right">${row.kafein}</td>
+            <td class="py-2.5 px-4">
+              <span class="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full text-white whitespace-nowrap" style="background-color:${color}">${name}</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 6. EVENT LISTENERS & INISIALISASI
+    // =========================================================================
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('tab-active');
+          b.classList.add('tab-inactive', 'border', 'border-stone-200');
+        });
+        btn.classList.add('tab-active');
+        btn.classList.remove('tab-inactive', 'border', 'border-stone-200');
+
+        document.querySelectorAll('.tab-content').forEach(sec => sec.classList.add('hidden'));
+        document.getElementById(`tab-${target}`).classList.remove('hidden');
+      });
+    });
+
+    document.getElementById('kSlider').addEventListener('input', (e) => {
+      const k = parseInt(e.target.value, 10);
+      document.getElementById('kValueBadge').textContent = `K = ${k}`;
+      applySelectedK(k);
+    });
+
+    document.getElementById('btnRunModel').addEventListener('click', () => {
+      const k = parseInt(document.getElementById('kSlider').value, 10);
+      applySelectedK(k);
+      showToast(`Model K-Means dijalankan ulang dengan K = ${k}.`);
+    });
+
+    document.getElementById('btnLoadDemo').addEventListener('click', () => {
+      loadAndProcessCSV(DEMO_CSV, 'Data Demo Dimuat');
+    });
+
+    document.getElementById('csvFileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        loadAndProcessCSV(ev.target.result, `CSV: ${file.name}`);
+      };
+      reader.onerror = () => showToast('Gagal membaca file CSV.', true);
+      reader.readAsText(file);
+    });
+
+    document.getElementById('searchInput').addEventListener('input', updateMenuTable);
+    document.getElementById('segmentFilter').addEventListener('change', updateMenuTable);
+
+    // Jalankan otomatis saat halaman dimuat
+    window.addEventListener('DOMContentLoaded', () => {
+      loadAndProcessCSV(DEMO_CSV, 'Data Demo Dimuat');
+    });
+  </script>
+</body>
+</html>
